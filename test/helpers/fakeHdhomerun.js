@@ -3,7 +3,7 @@
 // SiliconDust (test/fixtures/hdhomerun: an ATSC CONNECT DUO with 2 tuners and
 // a DVB-T CONNECT QUATTRO with 4) and the discovery protocol on UDP 65001
 // (the replies the core relays). Used by the tests through the `request`
-// seam, and served over real HTTP by test/helpers/serve.js for the Docker
+// seam, and served over real HTTP by scripts/serve-fake-box.js for the Docker
 // check. No hardware was available: see the README.
 // -----------------------------------------------------------------------------
 

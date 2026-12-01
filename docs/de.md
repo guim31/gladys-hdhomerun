@@ -11,8 +11,8 @@ auf den letzten belegten freien Tuner reagieren.
 Ohne die Hardware entwickelt: Rückmeldungen sind willkommen in
 [den Issues](https://github.com/guim31/gladys-hdhomerun/issues). Getestet
 wurde gegen eine simulierte Box nach der Dokumentation von SiliconDust (ein
-ATSC-Modell mit 2 Tunern und ein DVB-T-Modell mit 4), im abgesicherten
-Container von Gladys.
+ATSC-Modell mit 2 Tunern und ein DVB-T-Modell mit 4), in einem Container mit den
+Einschränkungen der Gladys-Sandbox, ohne echtes Gladys.
 
 ## Was du brauchst
 
@@ -93,7 +93,7 @@ Während eines Sendersuchlaufs ersetzt der Fortschritt die Zusammenfassung.
 ### Auslöser
 
 - **Ein Tuner beginnt zu spielen**: Ein freier Tuner beginnt, einen Sender zu
-  spielen. Filter: die Box. Weitergegebene Informationen: die Box, die
+  spielen. Filter: die Box (wähle die Box, keinen Tuner). Weitergegebene Informationen: die Box, die
   Tunernummer, der Sender, die Client-Adresse.
 - **Alle Tuner sind belegt**: Der letzte freie Tuner einer Box wird belegt.
   Keine weitere Aufnahme und kein weiteres Fernsehen möglich, bis einer frei
@@ -142,6 +142,8 @@ Das Feld **HDHomeRun** der Aktionen kann bei einer einzigen Box leer bleiben.
   DVR, Plex oder Channels).
 - Der Client ist eine IP-Adresse, die Box kennt den Gerätenamen nicht.
 - Das Signal eines freien Tuners wird nicht gemessen: Es wird 0 veröffentlicht.
+- Solange eine Box nicht antwortet, behalten ihre Tuner die letzten Werte (ihr
+  Symbol zeigt „nicht erreichbar“).
 - Höchstens eine Suche alle 5 Minuten, solange eine Box fehlt, und bei
   **Suchen** im Tab „Entdecken“.
 

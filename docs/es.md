@@ -12,8 +12,8 @@ sintonizador libre ocupado.
 Desarrollada sin el hardware: sus comentarios son bienvenidos en
 [las issues](https://github.com/guim31/gladys-hdhomerun/issues). Se ha probado
 contra un dispositivo simulado conforme a la documentación de SiliconDust (un
-modelo ATSC con 2 sintonizadores y un modelo DVB-T con 4), en el contenedor
-protegido de Gladys.
+modelo ATSC con 2 sintonizadores y un modelo DVB-T con 4), en un contenedor con las
+restricciones del entorno aislado de Gladys, sin un Gladys real.
 
 ## Lo que necesita
 
@@ -96,7 +96,7 @@ al resumen.
 ### Disparadores
 
 - **Un sintonizador empieza a reproducir**: un sintonizador libre empieza a
-  reproducir un canal. Filtro: el dispositivo. Información transmitida: el
+  reproducir un canal. Filtro: el dispositivo (elija el dispositivo, no un sintonizador). Información transmitida: el
   dispositivo, el número del sintonizador, el canal, la dirección del cliente.
 - **Todos los sintonizadores en uso**: el último sintonizador libre de un
   dispositivo se ocupa. No es posible otra grabación ni otra TV hasta que se
@@ -149,6 +149,8 @@ dispositivo.
 - El cliente es una dirección IP, el dispositivo no conoce el nombre del
   aparato.
 - La señal de un sintonizador libre no se mide: se publica 0.
+- Mientras un dispositivo no responde, sus sintonizadores conservan sus últimos
+  valores (su indicador muestra «inaccesible»).
 - Una detección cada 5 minutos como máximo mientras falte un dispositivo, y al
   pulsar **Buscar** en la pestaña Descubrir.
 

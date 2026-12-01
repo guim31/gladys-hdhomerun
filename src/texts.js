@@ -72,7 +72,6 @@ export const ERROR_TEXT = {
 export const REPORT_TEXT = {
   en: {
     found: (count) => `${count} HDHomeRun found`,
-    none: 'No HDHomeRun found',
     box: (name, busy, total, channels) =>
       `${name}: ${busy}/${total} tuners in use, ${channels} channels`,
     down: (name, reason) => `${name}: ${reason}`,
@@ -81,7 +80,6 @@ export const REPORT_TEXT = {
   },
   fr: {
     found: (count) => `${count} HDHomeRun trouvé(s)`,
-    none: 'Aucun HDHomeRun trouvé',
     box: (name, busy, total, channels) =>
       `${name} : ${busy}/${total} tuners utilisés, ${channels} chaînes`,
     down: (name, reason) => `${name} : ${reason}`,
@@ -90,7 +88,6 @@ export const REPORT_TEXT = {
   },
   de: {
     found: (count) => `${count} HDHomeRun gefunden`,
-    none: 'Kein HDHomeRun gefunden',
     box: (name, busy, total, channels) =>
       `${name}: ${busy}/${total} Tuner belegt, ${channels} Sender`,
     down: (name, reason) => `${name}: ${reason}`,
@@ -99,7 +96,6 @@ export const REPORT_TEXT = {
   },
   es: {
     found: (count) => `${count} HDHomeRun encontrado(s)`,
-    none: 'Ningún HDHomeRun encontrado',
     box: (name, busy, total, channels) =>
       `${name}: ${busy}/${total} sintonizadores en uso, ${channels} canales`,
     down: (name, reason) => `${name}: ${reason}`,

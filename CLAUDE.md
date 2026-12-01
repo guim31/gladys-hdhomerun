@@ -253,6 +253,15 @@ documentation de SiliconDust (`info.hdhomerun.com/info/http_api`) et libhdhomeru
   n'est écrit dans `/data`.
 - Champ `device` des actions : boîtier ou l'un de ses tuners ; vide = le seul boîtier.
 - Le signal d'un tuner libre n'est pas mesuré : 0 publié (pas de valeur périmée affichée).
+- **Lectures sérialisées** (`hub.serial`) : minuteur, « Rechercher », actions et widget passent par
+  une seule file ; deux lectures du même boîtier en parallèle annonçaient deux fois le même événement.
+  Une lecture n'applique rien si une de ses requêtes échoue (sinon la transition est perdue).
+- Un boîtier joint par deux adresses (nom saisi + IP de la découverte) garde la sienne tant qu'il
+  répond (`aliases`) ; un boîtier ajouté mais éteint au démarrage devient un « placeholder » hors
+  ligne (états à 0, pastille injoignable), non republié dans la Découverte.
+- Fin de scan annoncée seulement si le boîtier a été vu en scan (`ScanInProgress: 1`).
+- Docker : `node scripts/serve-fake-box.js atsc|dvb` sert un faux boîtier en HTTP (port 80) ; hors
+  de `test/`, sinon `node --test` l'exécute.
 
 ## Store
 

@@ -1,10 +1,10 @@
 // -----------------------------------------------------------------------------
 // Serve one fake HDHomeRun box over real HTTP (port 80), for the Docker check
-// of the README: `node test/helpers/serve.js atsc|dvb`. Not used by the tests.
+// of the README: `node scripts/serve-fake-box.js atsc|dvb`. Not used by the tests.
 // -----------------------------------------------------------------------------
 
 import { createServer } from 'node:http';
-import { FakeBox } from './fakeHdhomerun.js';
+import { FakeBox } from '../test/helpers/fakeHdhomerun.js';
 
 const model = process.argv[2] ?? 'atsc';
 const host = process.env.FAKE_HOST ?? '192.0.2.20';

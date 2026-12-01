@@ -11,8 +11,8 @@ un tuner qui démarre ou au dernier tuner libre pris.
 Développée sans le matériel : vos retours sont les bienvenus sur
 [les issues](https://github.com/guim31/gladys-hdhomerun/issues). Elle a été
 testée contre un boîtier simulé conforme à la documentation de SiliconDust (un
-modèle ATSC à 2 tuners et un modèle DVB-T à 4), dans le conteneur verrouillé de
-Gladys.
+modèle ATSC à 2 tuners et un modèle DVB-T à 4), dans un conteneur aux
+restrictions du bac à sable de Gladys, sans vrai Gladys.
 
 ## Ce qu'il faut
 
@@ -94,7 +94,7 @@ un scan des chaînes, l'avancement remplace le résumé.
 ### Déclencheurs
 
 - **Un tuner démarre une lecture** : un tuner libre se met à lire une chaîne.
-  Filtre : le boîtier. Informations transmises : le boîtier, le numéro du
+  Filtre : le boîtier (choisissez le boîtier, pas un tuner). Informations transmises : le boîtier, le numéro du
   tuner, la chaîne, l'adresse du client.
 - **Tous les tuners sont utilisés** : le dernier tuner libre d'un boîtier est
   pris. Plus aucun enregistrement ni TV en plus n'est possible tant qu'aucun
@@ -145,6 +145,8 @@ boîtier.
   ou Channels).
 - Le client est une adresse IP, le boîtier ne connaît pas le nom de l'appareil.
 - Le signal d'un tuner libre n'est pas mesuré : 0 est publié.
+- Tant qu'un boîtier ne répond pas, ses tuners gardent leurs dernières valeurs
+  (leur pastille indique « injoignable »).
 - Une découverte toutes les 5 minutes au plus tant qu'un boîtier manque, et sur
   **Rechercher** dans l'onglet Découverte.
 

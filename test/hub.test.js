@@ -13,6 +13,7 @@ import {
   SCAN,
   createDevices,
   createWorld,
+  defaultLan,
   stateOf,
 } from './helpers/world.js';
 
@@ -229,7 +230,7 @@ test('the timer of the container reads the boxes, without onPoll', async (t) => 
   world.hub.schedulePoll();
   world.lan.box(ATSC_HOST).play(1, '2.1');
   t.mock.timers.tick(10_000);
-  await world.hub.cycle;
+  await world.hub.queue;
   assert.ok(world.lan.requests.length > before);
   assert.equal(stateOf(world, ATSC, 1, TUNER_KEYS.IN_USE), 1);
 });
@@ -410,4 +411,91 @@ test('the widget: Gladys name, tiles, one row per tuner; settings hide tiles and
 
   const unset = await world.fake.widgetGet(WIDGET_KEY, { settings: {} });
   assert.match(unset.data.content.components[0].text, /Choose an HDHomeRun/);
+});
+
+// --- Regressions found in review -------------------------------------------------
+
+test('overlapping reads never fire an event twice', async (t) => {
+  const world = await createWorld();
+  t.after(() => world.app.stop());
+  await createDevices(world);
+  world.lan.box(ATSC_HOST).play(1, '2.1');
+  world.clock.advance(10_000);
+  await Promise.all([
+    world.hub.pollNow(),
+    world.hub.tunersSummary(boxIds(world.gladys, ATSC).device),
+    world.hub.rediscover(),
+    world.hub.rediscover(),
+  ]);
+  assert.deepEqual(keys(world), [TRIGGERS.TUNER_STARTED, TRIGGERS.ALL_BUSY]);
+});
+
+test('a read that fails halfway changes nothing: the start is announced at the next one', async (t) => {
+  const world = await createWorld();
+  t.after(() => world.app.stop());
+  await createDevices(world);
+  const box = world.lan.box(ATSC_HOST);
+  box.play(1, '2.1');
+  const answer = box.answer.bind(box);
+  box.answer = (method, path) =>
+    path.startsWith('/lineup_status') ? { status: 500, body: '' } : answer(method, path);
+  await world.hub.pollNow();
+  assert.deepEqual(keys(world), []);
+  box.answer = answer;
+  await world.hub.pollNow();
+  assert.deepEqual(keys(world), [TRIGGERS.TUNER_STARTED, TRIGGERS.ALL_BUSY]);
+});
+
+test('a box reached by a typed name and by the discovery stays on one address', async (t) => {
+  const logs = captureLogs(t);
+  const lan = new FakeLan([new FakeBox('atsc', ATSC_HOST)]);
+  lan.boxes.set('tv.lan', lan.box(ATSC_HOST));
+  const world = await createWorld({ lan, config: { addresses: 'tv.lan', language: 'en' } });
+  t.after(() => world.app.stop());
+  await createDevices(world);
+  logs.clear();
+  const published = world.fake.bodies('POST', '/discovered_device').length;
+  for (let i = 0; i < 3; i += 1) {
+    world.clock.advance(30_000);
+    await world.hub.pollNow();
+  }
+  assert.deepEqual(logs.loud(), []);
+  assert.equal(world.fake.bodies('POST', '/discovered_device').length, published);
+  assert.equal(world.hub.boxes.size, 1);
+});
+
+test('an added box off at start: offline state and unreachable badge, then found again', async (t) => {
+  const first = await createWorld();
+  await createDevices(first);
+  const devices = first.gladys.devices;
+  await first.app.stop();
+  const lan = defaultLan();
+  lan.box(DVB_HOST).online = false;
+  const world = await createWorld({ lan, devices, config: { discovery: false, language: 'en' } });
+  t.after(() => world.app.stop());
+  assert.equal(stateOf(world, DVB, null, BOX_KEYS.ONLINE), 0);
+  const badges = world.fake.transports.filter((b) => b.transport === 'unreachable');
+  assert.equal(badges.length, 5, 'the box and its four tuners');
+  assert.equal(world.fake.discoveredDevices.length, 3, 'only what answers is proposed');
+  lan.box(DVB_HOST).online = true;
+  await world.hub.pollNow();
+  await world.hub.pollNow();
+  assert.equal(stateOf(world, DVB, null, BOX_KEYS.ONLINE), 1);
+  assert.equal(stateOf(world, DVB, 1, TUNER_KEYS.IN_USE), 1);
+  assert.equal(world.fake.discoveredDevices.length, 8);
+});
+
+test('a scan the box never starts announces no end', async (t) => {
+  const world = await createWorld({
+    config: { addresses: ATSC_HOST, discovery: false, allow_channel_scan: true },
+  });
+  t.after(() => world.app.stop());
+  const box = world.lan.box(ATSC_HOST);
+  box.answer = ((answer) => (method, path) =>
+    method === 'POST' ? { status: 200, body: '' } : answer(method, path))(box.answer.bind(box));
+  await world.hub.startChannelScan();
+  await world.hub.pollNow();
+  world.clock.advance(61_000);
+  await world.hub.pollNow();
+  assert.deepEqual(keys(world), []);
 });

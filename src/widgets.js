@@ -83,13 +83,15 @@ async function get(hub, { settings = {}, language = 'en' } = {}) {
   const busy = box.tuners.filter((tuner) => tuner.busy).length;
   const total = box.info.tunerCount;
   const channels = box.channels?.length ?? 0;
-  const scan = box.lineupStatus?.scanning ? box.lineupStatus : null;
+  const scan = hub.isScanning(box) ? (box.lineupStatus ?? {}) : null;
 
   const caption = box.error
     ? pick(ERROR_TEXT[box.error.kind], language)
     : [
         scan
-          ? fill(pick(TEXT.scanning, language), { progress: scan.progress ?? 0 })
+          ? fill(pick(TEXT.scanning, language), {
+              progress: scan.scanning ? (scan.progress ?? 0) : 0,
+            })
           : fill(pick(TEXT.summary, language), { busy, total, channels }),
         box.statusMissing ? pick(TEXT.noStatus, language) : null,
         box.info.upgrade ? pick(TEXT.update, language) : null,

@@ -11,8 +11,8 @@ tuner being taken.
 Developed without the hardware: feedback welcome on
 [the issues](https://github.com/guim31/gladys-hdhomerun/issues). It was tested
 against a simulated box that follows the SiliconDust documentation (an ATSC
-model with 2 tuners and a DVB-T model with 4), in the locked-down container of
-Gladys.
+model with 2 tuners and a DVB-T model with 4), in a container with the
+restrictions of the Gladys sandbox, without a real Gladys.
 
 ## What you need
 
@@ -90,7 +90,7 @@ scan, the progress replaces the summary.
 ### Triggers
 
 - **A tuner starts playing**: a free tuner starts playing a channel. Filter:
-  the box. Information passed on: the box, the tuner number, the channel, the
+  the box (choose the box, not a tuner). Information passed on: the box, the tuner number, the channel, the
   client address.
 - **Every tuner is in use**: the last free tuner of a box gets taken. No other
   recording or TV is possible until one is released.
@@ -134,6 +134,8 @@ The **HDHomeRun** field of the actions may stay empty when you have one box.
   does not tune a channel nor records (use HDHomeRun DVR, Plex or Channels).
 - The client is an IP address, the box does not know the device name.
 - The signal of a free tuner is not measured: 0 is published.
+- While a box does not answer, its tuners keep their last values (their badge
+  says unreachable).
 - One discovery every 5 minutes at most while a box is missing, and on
   **Search** in the Discover tab.
 

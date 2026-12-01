@@ -127,6 +127,7 @@ test('the scene triggers are the ones the hub fires, with their filters and vari
   const device = boxIds(world.gladys, '1050A1B2').device;
   world.clock.advance(10_000);
   await world.hub.startChannelScan(device);
+  await world.hub.pollNow(); // the box reports the scan
   box.finishScan();
   await world.hub.pollNow();
   const fired = new Map(world.fake.sceneEvents.map((event) => [event.key, event.data]));

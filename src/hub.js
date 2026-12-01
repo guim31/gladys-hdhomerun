@@ -81,8 +81,14 @@ export class HdhomerunHub {
     this.transports = new Map();
     this.connection = null;
     this.discovered = null;
+    /** @type {Map<string, string>} host → DeviceID of a box already reached at another address */
+    this.aliases = new Map();
     this.pollTimer = null;
-    this.cycle = null;
+    // Every read of the boxes runs in this chain, one at a time: two reads of
+    // the same box overlapping would queue the same events twice.
+    this.queue = Promise.resolve();
+    this.pending = null;
+    this.wanted = { publish: false, discover: false };
     this.stopped = false;
     this.problems = new ProblemLog(logger);
   }
@@ -118,7 +124,14 @@ export class HdhomerunHub {
   async stop() {
     this.stopped = true;
     clearTimeout(this.pollTimer);
-    await this.cycle?.catch(() => {});
+    await this.queue;
+  }
+
+  /** Run `task` after every read already queued. */
+  serial(task) {
+    const run = this.queue.then(task, task);
+    this.queue = run.catch(() => {});
+    return run;
   }
 
   schedulePoll(delayMs = this.config.pollIntervalMs) {
@@ -142,20 +155,32 @@ export class HdhomerunHub {
 
   // --- Finding the boxes -----------------------------------------------------
 
-  /** The addresses of the boxes already added in Gladys (their IP_ADDRESS parameter). */
-  knownHosts() {
-    const hosts = [];
-    for (const device of this.gladys.devices ?? []) {
+  /**
+   * The boxes already added in Gladys: `[{ host, deviceId, name, tunerCount }]`
+   * (their IP_ADDRESS parameter, and the tuner devices added with them).
+   */
+  knownBoxes() {
+    const devices = this.gladys.devices ?? [];
+    const known = [];
+    for (const device of devices) {
       const parsed = parseDeviceExternalId(device.external_id);
       if (!parsed || parsed.index !== null) {
         continue;
       }
       const host = (device.params ?? []).find((p) => p.name === 'IP_ADDRESS')?.value;
-      if (typeof host === 'string' && host) {
-        hosts.push(host);
+      if (typeof host !== 'string' || !host) {
+        continue;
       }
+      let tunerCount = 0;
+      for (const other of devices) {
+        const tuner = parseDeviceExternalId(other.external_id);
+        if (tuner && tuner.deviceId === parsed.deviceId && tuner.index !== null) {
+          tunerCount = Math.max(tunerCount, tuner.index + 1);
+        }
+      }
+      known.push({ host, deviceId: parsed.deviceId, name: device.name, tunerCount });
     }
-    return hosts;
+    return known;
   }
 
   /** Ask the core to broadcast the discovery request; the hosts that answered. */
@@ -192,15 +217,20 @@ export class HdhomerunHub {
 
   /** Read discover.json on every candidate address not tied to a box that answers. */
   async locate() {
+    const known = this.knownBoxes();
     const candidates = [
-      ...new Set([...this.config.hosts, ...this.knownHosts(), ...this.scannedHosts]),
+      ...new Set([...this.config.hosts, ...known.map((k) => k.host), ...this.scannedHosts]),
     ];
-    const answering = new Set(
-      [...this.boxes.values()].filter((box) => !box.error).map((box) => box.host),
-    );
+    // A host of a box that answers (at this address, or at another one: a
+    // typed name and the IP the discovery sees) is not asked again.
+    const answers = (host) => {
+      const answering = [...this.boxes.values()].find((box) => !box.error && box.host === host);
+      const alias = this.boxes.get(this.aliases.get(host));
+      return Boolean(answering) || (alias !== undefined && !alias.error);
+    };
     await Promise.all(
       candidates
-        .filter((host) => !answering.has(host))
+        .filter((host) => !answers(host))
         .map(async (host) => {
           const client = new HdhomerunClient({ host, request: this.request });
           try {
@@ -218,6 +248,45 @@ export class HdhomerunHub {
           }
         }),
     );
+    // An added box that answers nowhere still gets its offline state and badge.
+    for (const { host, deviceId, name, tunerCount } of known) {
+      if (!this.boxes.has(deviceId)) {
+        this.boxes.set(deviceId, {
+          ...this.newBox(host, {
+            deviceId,
+            name,
+            model: '',
+            firmwareName: '',
+            firmware: '',
+            tunerCount,
+            upgrade: null,
+          }),
+          placeholder: true,
+          error: { kind: ERROR_KINDS.UNREACHABLE, message: `${host} does not answer` },
+          readAt: this.now(),
+        });
+      }
+    }
+  }
+
+  newBox(host, info) {
+    return {
+      deviceId: info.deviceId,
+      host,
+      client: new HdhomerunClient({ host, request: this.request }),
+      info,
+      infoAt: this.now(),
+      tuners: [],
+      statusMissing: false,
+      channels: null,
+      channelsAt: 0,
+      lineupStatus: null,
+      scanRequestedAt: null,
+      placeholder: false,
+      error: null,
+      readAt: 0,
+      baseline: false,
+    };
   }
 
   /** A box answered at `host`: a new one, or a known one (maybe at a new address). */
@@ -225,24 +294,19 @@ export class HdhomerunHub {
     const box = this.boxes.get(info.deviceId);
     if (!box) {
       logger.info(`Found ${info.name} ${info.model} ${info.deviceId} at ${host}`);
-      this.boxes.set(info.deviceId, {
-        deviceId: info.deviceId,
-        host,
-        client,
-        info,
-        infoAt: this.now(),
-        tuners: [],
-        statusMissing: false,
-        channels: null,
-        channelsAt: 0,
-        lineupStatus: null,
-        error: null,
-        readAt: 0,
-        baseline: false,
-      });
+      this.boxes.set(info.deviceId, { ...this.newBox(host, info), client });
       return;
     }
-    if (box.host !== host) {
+    if (box.host !== host && !box.error) {
+      // The box answers at its address: this one is another way to it.
+      this.aliases.set(host, info.deviceId);
+      return;
+    }
+    if (box.placeholder) {
+      box.placeholder = false;
+      box.host = host;
+      box.client = client;
+    } else if (box.host !== host) {
       logger.info(`${info.deviceId} answers at ${host} now`);
       box.host = host;
       box.client = client;
@@ -253,19 +317,22 @@ export class HdhomerunHub {
 
   // --- Reading ---------------------------------------------------------------
 
-  /** One full cycle: find, read, publish. Concurrent calls share it. */
-  pollNow({ publish = false } = {}) {
-    if (!this.cycle) {
-      const cycle = this.runCycle(publish).finally(() => {
-        if (this.cycle === cycle) {
-          this.cycle = null;
-        }
+  /**
+   * One full cycle: find, read, publish. Queued after the read in progress;
+   * the calls that arrive before it starts share it.
+   */
+  pollNow({ publish = false, discover = false } = {}) {
+    this.wanted.publish ||= publish;
+    this.wanted.discover ||= discover;
+    if (!this.pending) {
+      this.pending = this.serial(() => {
+        this.pending = null;
+        const wanted = this.wanted;
+        this.wanted = { publish: false, discover: false };
+        return this.runCycle(wanted.publish, { discover: wanted.discover });
       });
-      this.cycle = cycle;
-      return cycle;
     }
-    // A cycle runs: this one publishes after it, with the forced list if asked.
-    return this.cycle.then(() => (publish ? this.afterChanges(true, { publish }) : undefined));
+    return this.pending;
   }
 
   async runCycle(publish, { discover = false } = {}) {
@@ -293,6 +360,9 @@ export class HdhomerunHub {
   async readBox(box, events) {
     const before = JSON.stringify(this.widgetKey(box));
     const previous = { tuners: box.tuners, scanning: box.lineupStatus?.scanning ?? false };
+    if (box.placeholder) {
+      return false; // read again once found by locate()
+    }
     const wasError = box.error;
     try {
       await this.fetchBox(box);
@@ -319,48 +389,55 @@ export class HdhomerunHub {
     return JSON.stringify(this.widgetKey(box)) !== before;
   }
 
+  /** Every request of a read; the box changes only when they all succeed. */
   async fetchBox(box) {
     const now = this.now();
+    let info = box.info;
+    let infoAt = box.infoAt;
     if (box.error || now - box.infoAt >= this.timings.infoMs) {
-      const info = await box.client.discover();
+      info = await box.client.discover();
       if (info.deviceId !== box.deviceId) {
         // The address went to another box (DHCP): this one is lost until found again.
         throw new HdhomerunError(ERROR_KINDS.UNREACHABLE, `${box.host} is now ${info.deviceId}`);
       }
-      box.info = info;
-      box.infoAt = now;
+      infoAt = now;
     }
+    let tuners = [];
+    let statusMissing = false;
     try {
-      box.tuners = await box.client.status();
-      box.statusMissing = false;
+      tuners = await box.client.status();
     } catch (err) {
       // An old firmware without status.json: the box without its tuners.
       if (!(err instanceof HdhomerunError) || err.status !== 404) {
         throw err;
       }
-      if (!box.statusMissing) {
-        logger.warn(`${box.deviceId}: no status.json (old firmware?): tuners unknown`);
-      }
-      box.statusMissing = true;
-      box.tuners = [];
+      statusMissing = true;
     }
-    const wasScanning = box.lineupStatus?.scanning ?? false;
+    let lineupStatus = null;
     try {
-      box.lineupStatus = await box.client.lineupStatus();
+      lineupStatus = await box.client.lineupStatus();
     } catch (err) {
       if (!(err instanceof HdhomerunError) || err.status !== 404) {
         throw err;
       }
-      box.lineupStatus = null;
     }
-    const scanEnded = wasScanning && !box.lineupStatus?.scanning;
+    const scanEnded = (box.lineupStatus?.scanning ?? false) && !lineupStatus?.scanning;
+    let { channels, channelsAt } = box;
     if (
-      !box.lineupStatus?.scanning &&
-      (box.channels === null || scanEnded || now - box.channelsAt >= this.timings.lineupMs)
+      !lineupStatus?.scanning &&
+      (channels === null || scanEnded || now - channelsAt >= this.timings.lineupMs)
     ) {
-      box.channels = await box.client.lineup();
-      box.channelsAt = now;
+      channels = await box.client.lineup();
+      channelsAt = now;
     }
+    if (statusMissing && !box.statusMissing) {
+      logger.warn(`${box.deviceId}: no status.json (old firmware?): tuners unknown`);
+    }
+    // A scan asked: pending until the box says it scans (or a minute passes).
+    if (lineupStatus?.scanning || now - (box.scanRequestedAt ?? -Infinity) >= 60_000) {
+      box.scanRequestedAt = null;
+    }
+    Object.assign(box, { info, infoAt, tuners, statusMissing, lineupStatus, channels, channelsAt });
   }
 
   /** Compare a box with its previous read; queue the events. */
@@ -425,10 +502,15 @@ export class HdhomerunHub {
       box.error?.kind ?? null,
       box.tuners.map((t) => [t.busy, t.channel, t.client]),
       box.channels?.length ?? null,
-      box.lineupStatus?.scanning ?? false,
+      this.isScanning(box),
       box.lineupStatus?.progress ?? null,
       box.info.upgrade,
     ];
+  }
+
+  /** A scan runs, or was just asked for. */
+  isScanning(box) {
+    return Boolean(box.lineupStatus?.scanning || box.scanRequestedAt !== null);
   }
 
   /** The boxes in a stable order (by DeviceID). */
@@ -449,9 +531,9 @@ export class HdhomerunHub {
   }
 
   async publishDevices({ force = false } = {}) {
-    const devices = this.sortedBoxes().flatMap((box) =>
-      buildDevices(this.gladys, box, this.config.language),
-    );
+    const devices = this.sortedBoxes()
+      .filter((box) => !box.placeholder)
+      .flatMap((box) => buildDevices(this.gladys, box, this.config.language));
     const key = JSON.stringify(devices);
     if (!force && key === this.discovered) {
       return;
@@ -526,6 +608,9 @@ export class HdhomerunHub {
 
   /** The status under the integration name. */
   connectionStatus() {
+    if ([...this.boxes.values()].some((box) => !box.error)) {
+      return { connected: true };
+    }
     if (this.config.invalid.length > 0) {
       return { connected: false, message: CONNECTION_TEXT.invalid };
     }
@@ -536,10 +621,7 @@ export class HdhomerunHub {
         message: typed ? CONNECTION_TEXT.unreachable : CONNECTION_TEXT.noBox,
       };
     }
-    if ([...this.boxes.values()].every((box) => box.error)) {
-      return { connected: false, message: CONNECTION_TEXT.unreachable };
-    }
-    return { connected: true };
+    return { connected: false, message: CONNECTION_TEXT.unreachable };
   }
 
   async publishConnectionStatus() {
@@ -561,14 +643,7 @@ export class HdhomerunHub {
 
   /** "Search" in the Discovery tab: a discovery scan, every box read, the list sent again. */
   async rediscover() {
-    await this.cycle?.catch(() => {});
-    const cycle = this.runCycle(true, { discover: true }).finally(() => {
-      if (this.cycle === cycle) {
-        this.cycle = null;
-      }
-    });
-    this.cycle = cycle;
-    await cycle;
+    await this.pollNow({ publish: true, discover: true });
   }
 
   /**
@@ -609,14 +684,17 @@ export class HdhomerunHub {
   /** The box read just now (actions); throws when it does not answer. */
   async freshBox(externalId) {
     const box = this.resolveBox(externalId);
-    if (box.error || this.now() - box.readAt >= this.timings.freshMs) {
-      const events = [];
-      const changed = await this.readBox(box, events);
-      await this.afterChanges(changed);
-      for (const [key, data] of events) {
-        await this.fire(key, data);
+    await this.serial(async () => {
+      // Checked once its turn comes: a cycle may have just read it.
+      if (box.error || this.now() - box.readAt >= this.timings.freshMs) {
+        const events = [];
+        const changed = await this.readBox(box, events);
+        await this.afterChanges(changed);
+        for (const [key, data] of events) {
+          await this.fire(key, data);
+        }
       }
-    }
+    });
     if (box.error) {
       throw new ActionFailure(ACTION_TEXT.boxDown);
     }
@@ -630,7 +708,7 @@ export class HdhomerunHub {
     }
     const box = await this.freshBox(externalId);
     const status = box.lineupStatus;
-    if (status?.scanning) {
+    if (this.isScanning(box)) {
       throw new ActionFailure(ACTION_TEXT.scanRunning);
     }
     if (status && !status.possible) {
@@ -646,7 +724,7 @@ export class HdhomerunHub {
       throw err;
     }
     logger.info(`${this.displayName(box)}: channel scan started${source ? ` (${source})` : ''}`);
-    box.lineupStatus = { ...(status ?? { sources: [] }), scanning: true, progress: 0, found: 0 };
+    box.scanRequestedAt = this.now();
     this.gladys.requestWidgetRefresh(WIDGET_KEY);
     return box;
   }
