@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-01
+
 ### Added
 
 - The HDHomeRun network TV tuners in Gladys: one device per box (reachable,
@@ -25,3 +27,6 @@ the notes of the version's GitHub Release.
 - The "HDHomeRun tuners" dashboard widget.
 - Actions on the configuration screen: find the boxes, start a channel scan.
 - Documentation in English, French, German and Spanish.
+
+[Unreleased]: https://github.com/guim31/gladys-hdhomerun/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/guim31/gladys-hdhomerun/releases/tag/v1.0.0
