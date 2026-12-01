@@ -1,0 +1,14 @@
+[
+  {
+    "Resource": "tuner0",
+    "VctNumber": "5.1",
+    "VctName": "KPIX-HD",
+    "Frequency": 593000000,
+    "SignalStrengthPercent": 91,
+    "SignalQualityPercent": 100,
+    "SymbolQualityPercent": 100,
+    "TargetIP": "192.0.2.50",
+    "NetworkRate": 12738560
+  },
+  { "Resource": "tuner1" }
+]

@@ -1,0 +1,43 @@
+[
+  {
+    "GuideNumber": "1",
+    "GuideName": "TF1",
+    "VideoCodec": "H264",
+    "AudioCodec": "AAC",
+    "HD": 1,
+    "URL": "http://192.0.2.21:5004/auto/v1"
+  },
+  {
+    "GuideNumber": "2",
+    "GuideName": "France 2",
+    "VideoCodec": "H264",
+    "AudioCodec": "AAC",
+    "HD": 1,
+    "URL": "http://192.0.2.21:5004/auto/v2"
+  },
+  {
+    "GuideNumber": "3",
+    "GuideName": "France 3",
+    "VideoCodec": "H264",
+    "AudioCodec": "AAC",
+    "HD": 1,
+    "URL": "http://192.0.2.21:5004/auto/v3"
+  },
+  {
+    "GuideNumber": "5",
+    "GuideName": "France 5",
+    "VideoCodec": "H264",
+    "AudioCodec": "AAC",
+    "HD": 1,
+    "URL": "http://192.0.2.21:5004/auto/v5"
+  },
+  {
+    "GuideNumber": "6",
+    "GuideName": "M6",
+    "VideoCodec": "H264",
+    "AudioCodec": "AAC",
+    "HD": 1,
+    "URL": "http://192.0.2.21:5004/auto/v6"
+  },
+  { "GuideNumber": "43", "GuideName": "Canal+ Sport", "DRM": 1 }
+]

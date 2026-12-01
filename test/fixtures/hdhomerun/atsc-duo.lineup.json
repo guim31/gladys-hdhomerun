@@ -1,0 +1,34 @@
+[
+  {
+    "GuideNumber": "2.1",
+    "GuideName": "KTVU-HD",
+    "VideoCodec": "MPEG2",
+    "AudioCodec": "AC3",
+    "HD": 1,
+    "URL": "http://192.0.2.20:5004/auto/v2.1"
+  },
+  {
+    "GuideNumber": "4.1",
+    "GuideName": "KRON-HD",
+    "VideoCodec": "MPEG2",
+    "AudioCodec": "AC3",
+    "HD": 1,
+    "URL": "http://192.0.2.20:5004/auto/v4.1"
+  },
+  {
+    "GuideNumber": "5.1",
+    "GuideName": "KPIX-HD",
+    "VideoCodec": "MPEG2",
+    "AudioCodec": "AC3",
+    "HD": 1,
+    "Favorite": 1,
+    "URL": "http://192.0.2.20:5004/auto/v5.1"
+  },
+  {
+    "GuideNumber": "5.2",
+    "GuideName": "StartTV",
+    "VideoCodec": "MPEG2",
+    "AudioCodec": "AC3",
+    "URL": "http://192.0.2.20:5004/auto/v5.2"
+  }
+]

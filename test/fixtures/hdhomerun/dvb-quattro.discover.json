@@ -1,0 +1,12 @@
+{
+  "FriendlyName": "HDHomeRun CONNECT QUATTRO",
+  "ModelNumber": "HDHR5-4DT",
+  "FirmwareName": "hdhomerun5_dvbt",
+  "FirmwareVersion": "20230713",
+  "DeviceID": "10A2C3D4",
+  "DeviceAuth": "redacted-device-auth-token",
+  "BaseURL": "http://192.0.2.21:80",
+  "LineupURL": "http://192.0.2.21:80/lineup.json",
+  "TunerCount": 4,
+  "UpgradeAvailable": "20240410"
+}
