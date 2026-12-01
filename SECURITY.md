@@ -30,6 +30,13 @@ Gladys before reporting a problem.
 
 In scope: the code of this repository and the Docker image it publishes.
 
+The integration stores nothing under `/data` and handles no secret: the local
+HTTP API of an HDHomeRun has no authentication, and the `DeviceAuth` token a
+box returns is never kept nor logged. It only talks to the boxes on the local
+network (HTTP, port 80) and asks the Gladys core to broadcast the HDHomeRun
+discovery request (UDP 65001). A channel scan stops the TV: the actions start
+one only when the configuration allows it.
+
 Out of scope: Gladys Assistant itself (see its
 [security policy](https://github.com/GladysAssistant/Gladys/security/policy)),
-and the third-party services and devices the integration talks to.
+and the HDHomeRun boxes and the SiliconDust services.

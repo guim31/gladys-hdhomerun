@@ -31,16 +31,21 @@ pushing.
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
+index.js                          SDK wiring only: src/app.js registers the handlers before connect()
+src/app.js                        every SDK handler -> the hub (also used by the tests)
+src/hub.js                        finding the boxes, reading timer, transitions -> scene events, actions
+src/devices.js                    box and tuner devices: features, names, states
+src/hdhomerun/client.js           the local HTTP API (fetch), errors by kind, normalization
+src/hdhomerun/discovery.js        the UDP 65001 discovery packets (request, replies, CRC32)
 src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
-src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
+src/widgets.js                    dashboard widget `tuners` (manifest `widgets`)
+src/texts.js                      connection, error, report and action texts (4 languages), ActionFailure
+src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults), addresses
+src/problems.js                   one log line per repeated failure
 gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
+docs/{en,fr,de,es}.md             user documentation, re-hosted by Gladys (en and fr mandatory)
 test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+                                  and helpers/fakeHdhomerun.js (built on test/fixtures/hdhomerun)
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
@@ -58,7 +63,7 @@ test/                             node --test, against the SDK's fake Gladys (in
   one, `0`/`0` for a feature without a range (text, image...). A missing one
   can pass the publication on a core that does not check it, then fail when
   the user clicks "Add" (HTTP 422 `t_device_feature.min cannot be null`). The
-  SDK's fake Gladys refuses it on publication, and `test/devices.test.js`
+  SDK's fake Gladys refuses it on publication, and `test/gladys-rules.test.js`
   checks them.
 - **The container rootfs is read-only.** Write only under `/data`, the one
   writable volume. Never log tokens, passwords or API keys.
@@ -78,8 +83,10 @@ test/                             node --test, against the SDK's fake Gladys (in
   `type: "provider"`: 5.1.0). `test/manifest.test.js` ties the manifest to the
   code (defaults, action, scene and widget handlers): change both sides
   together.
-- **User-facing text** is bilingual (English and French): action messages,
-  manifest texts, and `docs/en.md` / `docs/fr.md`, kept in sync.
+- **User-facing text** exists in English, French, German and Spanish: action
+  messages, widget content, feature names, scene outputs, manifest texts, and
+  `docs/en.md`, `docs/fr.md`, `docs/de.md`, `docs/es.md`, kept in sync
+  (`test/i18n.test.js` checks the languages and the doc sections).
 - **Style.** Prettier formats, ESLint catches mistakes. Comments explain why,
   in English. Tests never touch the network.
 
@@ -222,6 +229,39 @@ code de ce dépôt. Compléter ce fichier quand un nouveau piège est découvert
 - Les filtres de scène ne font qu'égalité et appartenance : un seuil reste le travail d'un capteur.
 - **Les clés de widgets, de déclencheurs et d'actions sont figées une fois publiées.**
 - `gladys_version` `>=5.1.0` dès qu'il y a widgets, déclencheurs ou actions de scène.
+
+## HDHomeRun (propre à ce dépôt)
+
+Développé **sans boîtier** (01/12/2026) : faux HDHomeRun (`test/helpers/fakeHdhomerun.js`) bâti sur la
+documentation de SiliconDust (`info.hdhomerun.com/info/http_api`) et libhdhomerun ; fixtures ATSC
+(HDHR5-2US, 2 tuners) et DVB-T (HDHR5-4DT, 4 tuners) dans `test/fixtures/hdhomerun`.
+
+- **Découverte** : paquet = type (u16 BE), longueur (u16 BE), tags (id u8, longueur sur 1 octet
+  sous 128, 2 sinon), CRC32 (LE) ; requête `0x0002` avec type `0x00000001` (tuner) et id `0xFFFFFFFF` ;
+  réponse `0x0003` avec id (tag 0x02), nombre de tuners (0x10), BaseURL (0x2A). Les boîtiers répondent
+  en unicast à l'émetteur : seul le cœur (réseau hôte) peut émettre, d'où `udp-active-broadcast`
+  (Gladys ≥ 5.2.0, une analyse par 10 s, 429 sinon). Un vieux boîtier sans BaseURL (HDHR3) est ignoré.
+- **API HTTP** sans authentification, port 80 : `discover.json` (id, modèle, firmware, `TunerCount`,
+  `UpgradeAvailable` présent seulement s'il y a une mise à jour ; `DeviceAuth` jamais gardé ni journalisé),
+  `status.json` (un tuner libre = `{ "Resource": "tunerN" }` seul ; occupé : `VctNumber`, `VctName`,
+  `Frequency`, pourcentages de signal, `TargetIP`), `lineup.json` (`GuideNumber`, `GuideName`, `URL`
+  absente pour une chaîne DRM), `lineup_status.json` (`ScanInProgress`, `Progress`, `Source`,
+  `SourceList`), `POST /lineup.post?scan=start&source=…`.
+- Un firmware sans `status.json` (404) garde le boîtier sans ses tuners (« mettez à jour le firmware »).
+- **Identifiants** : `box:<DeviceID>` et `tuner:<DeviceID>-<index>` (index 0, comme `tuner0`), stables
+  quand l'IP change ; les boîtiers déjà ajoutés sont retrouvés par leur paramètre `IP_ADDRESS`, rien
+  n'est écrit dans `/data`.
+- Champ `device` des actions : boîtier ou l'un de ses tuners ; vide = le seul boîtier.
+- Le signal d'un tuner libre n'est pas mesuré : 0 publié (pas de valeur périmée affichée).
+- **Lectures sérialisées** (`hub.serial`) : minuteur, « Rechercher », actions et widget passent par
+  une seule file ; deux lectures du même boîtier en parallèle annonçaient deux fois le même événement.
+  Une lecture n'applique rien si une de ses requêtes échoue (sinon la transition est perdue).
+- Un boîtier joint par deux adresses (nom saisi + IP de la découverte) garde la sienne tant qu'il
+  répond (`aliases`) ; un boîtier ajouté mais éteint au démarrage devient un « placeholder » hors
+  ligne (états à 0, pastille injoignable), non republié dans la Découverte.
+- Fin de scan annoncée seulement si le boîtier a été vu en scan (`ScanInProgress: 1`).
+- Docker : `node scripts/serve-fake-box.js atsc|dvb` sert un faux boîtier en HTTP (port 80) ; hors
+  de `test/`, sinon `node --test` l'exécute.
 
 ## Store
 

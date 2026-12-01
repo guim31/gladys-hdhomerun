@@ -1,0 +1,16 @@
+[
+  { "Resource": "tuner0" },
+  {
+    "Resource": "tuner1",
+    "VctNumber": "2",
+    "VctName": "France 2",
+    "Frequency": 586000000,
+    "SignalStrengthPercent": 78,
+    "SignalQualityPercent": 94,
+    "SymbolQualityPercent": 100,
+    "TargetIP": "192.0.2.51",
+    "NetworkRate": 9187264
+  },
+  { "Resource": "tuner2" },
+  { "Resource": "tuner3" }
+]

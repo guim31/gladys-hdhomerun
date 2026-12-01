@@ -1,0 +1,11 @@
+{
+  "FriendlyName": "HDHomeRun CONNECT DUO",
+  "ModelNumber": "HDHR5-2US",
+  "FirmwareName": "hdhomerun5_atsc",
+  "FirmwareVersion": "20231214",
+  "DeviceID": "1050A1B2",
+  "DeviceAuth": "redacted-device-auth-token",
+  "BaseURL": "http://192.0.2.20:80",
+  "LineupURL": "http://192.0.2.20:80/lineup.json",
+  "TunerCount": 2
+}
