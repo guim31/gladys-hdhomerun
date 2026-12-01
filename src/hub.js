@@ -111,6 +111,7 @@ export class HdhomerunHub {
   async reconfigure(config) {
     this.config = config;
     this.hostErrors.clear();
+    this.aliases.clear();
     this.nextDiscoveryAt = 0;
     // A new language: new names for Discovery.
     this.discovered = null;
@@ -192,6 +193,8 @@ export class HdhomerunHub {
       );
       this.lastScan = { status: 'ok', found: found.length };
       this.scannedHosts = found.map((reply) => reply.host);
+      // An address may have gone to another box (DHCP): ask them all again.
+      this.aliases.clear();
       this.problems.recover('scan', 'HDHomeRun discovery through Gladys works again');
       logger.debug(`Discovery: ${found.length} box(es)`);
     } catch (err) {
@@ -218,6 +221,12 @@ export class HdhomerunHub {
   /** Read discover.json on every candidate address not tied to a box that answers. */
   async locate() {
     const known = this.knownBoxes();
+    // A placeholder whose devices were deleted in Gladys is forgotten.
+    for (const [deviceId, box] of this.boxes) {
+      if (box.placeholder && !known.some((k) => k.deviceId === deviceId)) {
+        this.boxes.delete(deviceId);
+      }
+    }
     const candidates = [
       ...new Set([...this.config.hosts, ...known.map((k) => k.host), ...this.scannedHosts]),
     ];
@@ -424,8 +433,8 @@ export class HdhomerunHub {
     const scanEnded = (box.lineupStatus?.scanning ?? false) && !lineupStatus?.scanning;
     let { channels, channelsAt } = box;
     if (
-      !lineupStatus?.scanning &&
-      (channels === null || scanEnded || now - channelsAt >= this.timings.lineupMs)
+      channels === null ||
+      (!lineupStatus?.scanning && (scanEnded || now - channelsAt >= this.timings.lineupMs))
     ) {
       channels = await box.client.lineup();
       channelsAt = now;

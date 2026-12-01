@@ -499,3 +499,24 @@ test('a scan the box never starts announces no end', async (t) => {
   await world.hub.pollNow();
   assert.deepEqual(keys(world), []);
 });
+
+test('a placeholder whose devices are deleted is forgotten; aliases are asked again after a scan', async (t) => {
+  const first = await createWorld();
+  await createDevices(first);
+  const devices = first.gladys.devices;
+  await first.app.stop();
+  const lan = defaultLan();
+  lan.box(DVB_HOST).online = false;
+  const world = await createWorld({ lan, devices, config: { discovery: false, language: 'en' } });
+  t.after(() => world.app.stop());
+  assert.ok(world.hub.boxes.get(DVB).placeholder);
+  for (const device of world.gladys.devices.filter((d) => d.external_id.includes(DVB))) {
+    await world.fake.deviceDeleted(device);
+  }
+  await world.hub.pollNow();
+  assert.equal(world.hub.boxes.has(DVB), false);
+
+  world.hub.aliases.set('192.0.2.77', ATSC);
+  await world.hub.scan();
+  assert.equal(world.hub.aliases.size, 0);
+});
